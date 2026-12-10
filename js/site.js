@@ -1,8 +1,11 @@
 /* Registro1989 — interações do site (sem bibliotecas). Escrito à mão. */
-(() => {
+/* montar(sinal): liga tudo o que é da página. A navegação sem recarregar (lá embaixo) troca o conteúdo e chama de novo;
+   o sinal (AbortController) desliga ouvintes, relógios e laços da página anterior. */
+document.documentElement.classList.add("js");
+window.R89Montar = (sinal) => {
   "use strict";
-  const doc = document.documentElement;
-  doc.classList.add("js");
+  const vivo = () => !sinal.aborted;
+  const S = { passive: true, signal: sinal };
   const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -17,7 +20,8 @@
       relogio.textContent = `${p2(d.getDate())} ${MES[d.getMonth()]} 1989  ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
     };
     tic();
-    setInterval(tic, 1000);
+    const id = setInterval(tic, 1000);
+    sinal.addEventListener("abort", () => clearInterval(id));
   }
 
   /* ---------- menu do celular ---------- */
@@ -42,7 +46,7 @@
       raioBase = Math.max(120, Math.min(r.width, r.height) * (matchMedia("(hover: none)").matches ? 0.3 : 0.22));
     };
     medir();
-    addEventListener("resize", medir, { passive: true });
+    addEventListener("resize", medir, S);
     const mover = (cx, cy) => {
       const r = escuro.getBoundingClientRect();
       alvoX = (cx - r.left) / r.width;
@@ -58,6 +62,7 @@
     let visivel = true;
     new IntersectionObserver(([e]) => { visivel = e.isIntersecting; }).observe(escuro);
     const quadro = (agora) => {
+      if (!vivo()) return;
       if (visivel) {
         // sem mouse/dedo por 2,5 s: a luz passeia devagar (e acompanha a rolagem no celular)
         if (agora - ultimoToque > 2500 && !calmo) {
@@ -91,6 +96,7 @@
       el.classList.add("digitando");
       i = 0;
       const passo = () => {
+        if (!vivo()) return;
         el.textContent = txt.slice(0, ++i);
         if (i < txt.length) setTimeout(passo, 38 + Math.random() * 70 + (",.…".includes(txt[i - 1]) ? 260 : 0));
         else { el.classList.remove("digitando"); setTimeout(() => escreve(n + 1), 350); }
@@ -115,6 +121,7 @@
           if (!calmo) { us[k].classList.remove("vira"); void us[k].offsetWidth; us[k].classList.add("vira"); }
         }
       }
+      if (!vivo()) return;
       if (r <= 0) { cont.querySelector(".contagem-rot").textContent = "No ar. Comece pelo Diário nº 1."; return; }
       setTimeout(tic, 1000);
     };
@@ -129,6 +136,7 @@
     io.unobserve(e.target);
   }), { threshold: 0.12, rootMargin: "0px 0px -8% 0px" });
   $$(".revela, .polaroid").forEach((el) => io.observe(el));
+  sinal.addEventListener("abort", () => io.disconnect());
 
   /* ---------- barbante vermelho ligando as fotos ---------- */
   const cortica = $(".cortica");
@@ -154,9 +162,11 @@
     }
   };
   if (svg) {
-    addEventListener("load", desenhaBarbante);
     let t;
-    addEventListener("resize", () => { clearTimeout(t); t = setTimeout(desenhaBarbante, 200); }, { passive: true });
+    const depois = () => { clearTimeout(t); t = setTimeout(desenhaBarbante, 200); };
+    if (document.readyState === "complete") depois(); else addEventListener("load", desenhaBarbante, S);
+    $$("img", cortica).forEach((im) => { if (!im.complete) im.addEventListener("load", depois, S); });
+    addEventListener("resize", depois, S);
     new IntersectionObserver(([e]) => { if (e.isIntersecting) cortica.classList.add("visivel"); }, { threshold: .2 }).observe(cortica);
   }
 
@@ -186,7 +196,7 @@
       f.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abre(f); } });
     });
     lupa.addEventListener("click", (e) => { if (e.target === lupa || e.target.tagName === "BUTTON") fecha(); });
-    addEventListener("keydown", (e) => { if (e.key === "Escape" && lupa.classList.contains("aberta")) fecha(); });
+    addEventListener("keydown", (e) => { if (e.key === "Escape" && lupa.classList.contains("aberta")) fecha(); }, S);
   }
 
   /* ---------- YouTube só carrega no clique (privacidade e velocidade) ---------- */
@@ -234,7 +244,7 @@
       const d = location.hash && document.getElementById(location.hash.slice(1));
       if (d && d.tagName === "DETAILS") { d.open = true; d.scrollIntoView({ block: "start" }); }
     };
-    addEventListener("hashchange", abreAncora);
+    addEventListener("hashchange", abreAncora, S);
     abreAncora();
   }
 
@@ -246,137 +256,253 @@
       else { await navigator.clipboard.writeText(dados.url); b.textContent = "Link copiado ✓"; setTimeout(() => { b.textContent = "Compartilhar"; }, 2200); }
     } catch (_) { /* cancelado */ }
   }));
-})();
+};
+window.R89Controle = new AbortController();
+window.R89Montar(window.R89Controle.signal);
 
-/* ---------- SOM: trilha + efeitos (Web Audio). Só toca depois de um clique/tecla (regra dos navegadores).
-   Preferências no localStorage: efeitos ligados por padrão, trilha desligada até o leitor ligar. ---------- */
+/* ---------- SOM e NAVEGAÇÃO ----------
+   Efeitos e trilha pela Web Audio. Os navegadores só deixam tocar depois de um clique/toque/tecla do leitor.
+   Cada efeito tem várias versões (sons/indice.json): sorteia uma diferente a cada toque e varia tom, volume e lado.
+   A trilha (jazz + garoa) roda em laço sem emenda e não para ao trocar de página: os links internos trocam o
+   conteúdo sem recarregar (se algo falhar, cai na navegação normal). Preferências no localStorage:
+   trilha e efeitos ligados por padrão; a trilha fica mais baixa que os efeitos. */
 (() => {
   "use strict";
   const BASE = new URL("../sons/", document.currentScript ? document.currentScript.src : location.href);
   const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const guardado = (k, p) => { try { const v = localStorage.getItem("r89-" + k); return v === null ? p : v === "1"; } catch (_) { return p; } };
   const guardar = (k, v) => { try { localStorage.setItem("r89-" + k, v ? "1" : "0"); } catch (_) { /* privado */ } };
-  let sfx = guardado("sfx", true), musica = guardado("musica", false);
-  let ctx = null, mestre = null;
-  const buf = {}, ultimo = {};
-  const EFEITOS = ["tecla", "papel", "carimbo", "camera", "interruptor", "gaveta", "sino", "fita", "vulto"];
+  const sessao = { ler: (k) => { try { return sessionStorage.getItem("r89-" + k); } catch (_) { return null; } },
+    gravar: (k, v) => { try { sessionStorage.setItem("r89-" + k, v); } catch (_) { /* */ } } };
+  let primeiraVez = (() => { try { return localStorage.getItem("r89-musica") === null; } catch (_) { return false; } })();
+  let sfx = guardado("sfx", true), musica = guardado("musica", true);
+  const VOL_SFX = 0.55, VOL_MUS = 0.24;
+  let ctx = null, busSfx = null, busMus = null, indice = null;
+  const buf = {}, ultimo = {}, ultimaVar = {};
 
+  /* ---- carregar ---- */
+  const baixar = (arq) => fetch(new URL(arq, BASE)).then((r) => { if (!r.ok) throw r.status; return r.arrayBuffer(); })
+    .then((a) => new Promise((ok, erro) => ctx.decodeAudioData(a, ok, erro)));
   const iniciar = () => {
-    if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
+    if (ctx) { if (ctx.state === "suspended") ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
-    mestre = ctx.createGain(); mestre.gain.value = 0.9; mestre.connect(ctx.destination);
-    EFEITOS.forEach((n) => fetch(new URL(n + ".mp3", BASE)).then((r) => r.arrayBuffer())
-      .then((a) => ctx.decodeAudioData(a)).then((b) => { buf[n] = b; }).catch(() => {}));
+    busSfx = ctx.createGain(); busSfx.gain.value = sfx ? VOL_SFX : 0; busSfx.connect(ctx.destination);
+    busMus = ctx.createGain(); busMus.gain.value = 0; busMus.connect(ctx.destination);
+    ctx.onstatechange = () => { if (ctx.state === "running" && musica) trilha.ligar(); };
+    fetch(new URL("indice.json", BASE)).then((r) => r.json()).then((ix) => {
+      indice = ix;
+      Object.entries(ix).forEach(([nome, n]) => { for (let i = 1; i <= n; i++) baixar(`${nome}${i}.mp3`).then((b) => { buf[nome + i] = b; }).catch(() => {}); });
+    }).catch(() => {});
+    if (musica) trilha.carregar();
   };
-  const tocar = (nome, vol = 0.4, variar = 0.08, intervalo = 70) => {
-    if (!sfx || !ctx || ctx.state !== "running" || !buf[nome]) return;
+
+  /* ---- efeitos ---- */
+  const tocar = (nome, vol = 0.4, variar = 0.1, intervalo = 60) => {
+    if (!sfx || !ctx || ctx.state !== "running" || !indice || !indice[nome]) return;
     const agora = performance.now();
     if (agora - (ultimo[nome] || 0) < intervalo) return;
-    ultimo[nome] = agora;
+    const n = indice[nome];
+    let v = 1 + Math.floor(Math.random() * n);
+    if (n > 1 && v === ultimaVar[nome]) v = (v % n) + 1;
+    const b = buf[nome + v] || buf[nome + 1];
+    if (!b) return;
+    ultimo[nome] = agora; ultimaVar[nome] = v;
     const s = ctx.createBufferSource(), g = ctx.createGain();
-    s.buffer = buf[nome];
+    s.buffer = b;
     s.playbackRate.value = 1 + (Math.random() * 2 - 1) * variar;
-    g.gain.value = vol;
-    s.connect(g).connect(mestre);
+    g.gain.value = vol * (0.7 + Math.random() * 0.3);
+    let fim = g;
+    if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = (Math.random() * 2 - 1) * 0.35; g.connect(p); fim = p; }
+    s.connect(g); fim.connect(busSfx);
     s.start();
   };
   window.R89Som = { tocar };
 
-  /* trilha: jazz noir + garoa na janela, em laço, entrando e saindo devagar */
-  const camadas = [["trilha", 0.32], ["garoa", 0.22]].map(([n, v]) => {
-    const a = new Audio(); a.loop = true; a.preload = "none"; a.src = new URL(n + ".mp3", BASE).href; a.volume = 0;
-    return { a, alvo: v };
-  });
-  let fadeId = 0;
-  const fade = (ligar, ms = 2200) => {
-    const id = ++fadeId, t0 = performance.now(), de = camadas.map((c) => c.a.volume);
-    if (ligar) camadas.forEach((c) => c.a.play().catch(() => {}));
-    const passo = (t) => {
-      if (id !== fadeId) return;
-      const k = Math.min(1, (t - t0) / ms), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      camadas.forEach((c, i) => { c.a.volume = Math.max(0, Math.min(1, de[i] + ((ligar ? c.alvo : 0) - de[i]) * e)); });
-      if (k < 1) requestAnimationFrame(passo); else if (!ligar) camadas.forEach((c) => c.a.pause());
+  /* ---- trilha: buffer em laço (sem buraco entre o fim e o começo), continua de onde parou ---- */
+  const trilha = (() => {
+    const camadas = [["trilha", 1], ["garoa", 0.55]];
+    const fontes = {};
+    let pronta = null, tocando = false, t0 = 0;
+    const lacos = {}, ofs = {};
+    const pontas = (b) => { // pula o silêncio que o MP3 põe no começo e no fim
+      const d = b.getChannelData(0); let i = 0, j = d.length - 1;
+      while (i < d.length && Math.abs(d[i]) < 1e-4) i++;
+      while (j > i && Math.abs(d[j]) < 1e-4) j--;
+      return [i / b.sampleRate, (j + 1) / b.sampleRate];
     };
-    requestAnimationFrame(passo);
+    const carregar = () => pronta || (pronta = Promise.all(camadas.map(([n]) => baixar(n + ".mp3").then((b) => { buf[n] = b; lacos[n] = pontas(b); }))));
+    const posicao = (n) => {
+      const [a, z] = lacos[n] || [0, 1];
+      const base = tocando ? ofs[n] : parseFloat(sessao.ler("pos-" + n) || "0") || 0;
+      return a + ((tocando ? ctx.currentTime - t0 : 0) + base) % (z - a);
+    };
+    const ligar = () => {
+      if (!ctx || ctx.state !== "running") return;
+      carregar().then(() => {
+        if (!musica || tocando) return;
+        const continua = !!sessao.ler("pos-trilha");
+        camadas.forEach(([n, v]) => {
+          ofs[n] = parseFloat(sessao.ler("pos-" + n) || "0") || 0;
+          const s = ctx.createBufferSource(), g = ctx.createGain();
+          const [a, z] = lacos[n];
+          s.buffer = buf[n]; s.loop = true; s.loopStart = a; s.loopEnd = z;
+          g.gain.value = v; s.connect(g).connect(busMus);
+          s.start(0, posicao(n));
+          fontes[n] = s;
+        });
+        tocando = true; t0 = ctx.currentTime;
+        busMus.gain.cancelScheduledValues(ctx.currentTime);
+        busMus.gain.setValueAtTime(busMus.gain.value, ctx.currentTime);
+        busMus.gain.linearRampToValueAtTime(VOL_MUS, ctx.currentTime + (continua ? 1.2 : 4));
+        sessao.gravar("tocando", "1");
+        if (primeiraVez) { primeiraVez = false; avisar("♪ A trilha está tocando. Para desligar, é aqui.", 7000); }
+      }).catch(() => {});
+    };
+    const guardarPos = () => {
+      if (!tocando) return;
+      camadas.forEach(([n]) => { const [a, z] = lacos[n]; sessao.gravar("pos-" + n, String((posicao(n) - a) % (z - a))); });
+    };
+    const desligar = (seg = 1.5) => {
+      sessao.gravar("tocando", "0");
+      if (!tocando) return;
+      guardarPos();
+      tocando = false;
+      const fim = ctx.currentTime + seg;
+      busMus.gain.cancelScheduledValues(ctx.currentTime);
+      busMus.gain.setValueAtTime(busMus.gain.value, ctx.currentTime);
+      busMus.gain.linearRampToValueAtTime(0, fim);
+      Object.values(fontes).forEach((s) => s.stop(fim + 0.05));
+    };
+    return { carregar, ligar, desligar, guardarPos };
+  })();
+
+  /* ---- aviso (bilhete apontando para os botões de som) ---- */
+  let bilhete = null;
+  const avisar = (texto, ms = 6000) => {
+    const alvo = document.querySelector('.som-btn[data-som="musica"]');
+    if (!alvo) return;
+    if (!bilhete) { bilhete = document.createElement("div"); bilhete.className = "som-aviso"; bilhete.setAttribute("role", "status"); }
+    document.body.appendChild(bilhete);
+    const r = alvo.getBoundingClientRect();
+    bilhete.style.top = Math.round(r.bottom + 12) + "px";
+    bilhete.style.right = Math.max(8, Math.round(innerWidth - (r.left + r.width / 2) - 22)) + "px";
+    bilhete.textContent = texto;
+    alvo.classList.add("chama");
+    requestAnimationFrame(() => bilhete.classList.add("ver"));
+    clearTimeout(bilhete._t);
+    bilhete._t = setTimeout(() => { bilhete.classList.remove("ver"); alvo.classList.remove("chama"); }, ms);
   };
 
-  /* botões do topo */
-  const botoes = [...document.querySelectorAll(".som-btn")];
-  const pintar = () => botoes.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.som === "sfx" ? sfx : musica)));
+  /* ---- botões do topo (delegação: continuam valendo depois de trocar de página) ---- */
+  const pintar = () => document.querySelectorAll(".som-btn").forEach((b) => {
+    const on = b.dataset.som === "sfx" ? sfx : musica;
+    b.setAttribute("aria-pressed", String(on));
+    b.title = (b.dataset.som === "sfx" ? "Efeitos sonoros" : "Trilha sonora") + (on ? ": ligados (clique para desligar)" : ": desligados (clique para ligar)");
+  });
   pintar();
-  botoes.forEach((b) => b.addEventListener("click", (e) => {
-    e.stopPropagation();
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(".som-btn");
+    if (!b) return;
     iniciar();
-    if (b.dataset.som === "sfx") { sfx = !sfx; guardar("sfx", sfx); if (sfx) setTimeout(() => tocar("interruptor", .5, 0, 0), 30); }
-    else { musica = !musica; guardar("musica", musica); fade(musica); tocar("interruptor", .5, 0, 0); }
+    if (b.dataset.som === "sfx") {
+      sfx = !sfx; guardar("sfx", sfx);
+      if (busSfx) busSfx.gain.setTargetAtTime(sfx ? VOL_SFX : 0, ctx.currentTime, 0.05);
+      if (sfx) setTimeout(() => tocar("interruptor", .5, 0, 0), 40);
+    } else {
+      musica = !musica; guardar("musica", musica); primeiraVez = false;
+      tocar("interruptor", .5, 0, 0);
+      if (musica) { trilha.carregar(); trilha.ligar(); } else trilha.desligar();
+    }
+    if (bilhete) { bilhete.classList.remove("ver"); b.classList.remove("chama"); }
     pintar();
-  }));
+  });
 
-  /* primeiro gesto do leitor: liga o áudio (e a trilha, se ele deixou ligada da outra vez) */
+  /* ---- acordar o áudio: no primeiro gesto; se a trilha já tocava nesta aba, tenta na hora ---- */
   let acordou = false;
   const acordar = () => {
-    if (acordou) return; acordou = true;
+    if (acordou && ctx && ctx.state === "running") return;
+    acordou = true;
     iniciar();
-    if (musica) fade(true, 3500);
+    if (musica) trilha.ligar();
   };
-  addEventListener("pointerdown", acordar, { capture: true, passive: true });
-  addEventListener("keydown", acordar, { capture: true });
-  document.addEventListener("visibilitychange", () => {
-    if (!musica || !acordou) return;
-    if (document.hidden) camadas.forEach((c) => c.a.pause()); else camadas.forEach((c) => c.a.play().catch(() => {}));
-  });
-
-  /* convite discreto para ligar o som (uma vez por visita, só no início) */
-  if (!musica && document.getElementById("lanterna") && !sessionStorage.getItem("r89-convite")) {
-    setTimeout(() => {
-      const n = document.createElement("div");
-      n.className = "som-aviso"; n.setAttribute("role", "status");
-      n.textContent = "♪ Melhor com som. Ligue a trilha no botão aqui em cima.";
-      document.body.appendChild(n);
-      requestAnimationFrame(() => n.classList.add("ver"));
-      setTimeout(() => { n.classList.remove("ver"); setTimeout(() => n.remove(), 600); }, 6500);
-      try { sessionStorage.setItem("r89-convite", "1"); } catch (_) { /* */ }
-    }, 4500);
+  ["pointerdown", "keydown", "touchend"].forEach((ev) => addEventListener(ev, acordar, { capture: true, passive: true }));
+  if (sessao.ler("tocando") === "1") iniciar();
+  else if (musica && document.getElementById("lanterna") && !sessao.ler("convite")) {
+    sessao.gravar("convite", "1");
+    setTimeout(() => { if (!ctx || ctx.state !== "running") avisar("♪ Este arquivo tem trilha. Clique em qualquer lugar para ouvir; desligue aqui.", 7000); }, 3500);
   }
+  let pausei = false;
+  document.addEventListener("visibilitychange", () => {
+    if (!ctx) return;
+    if (document.hidden) { trilha.guardarPos(); if (musica && ctx.state === "running") { pausei = true; ctx.suspend().catch(() => {}); } }
+    else if (pausei) { pausei = false; ctx.resume().catch(() => {}); }
+  });
+  addEventListener("pagehide", () => trilha.guardarPos());
 
-  /* efeitos ligados às interações (delegação: vale para o que for criado depois) */
-  const PAPEL = ".polaroid, .ficha-corpo, .nota-blog, .post-card a, .rede, .cartao, .fatos li";
-  const TECLA = "a, button, .chip, summary, input, textarea";
+  /* ---- efeitos ligados às interações ---- */
+  const PAPEL = ".polaroid, .ficha, .nota-blog, .post-card, .rede, .cartao, .fatos li, .cred-ep > summary, .cred";
+  const TECLA = "a, button, .chip, summary, input, textarea, select, label, [role=button], [tabindex]:not([tabindex='-1'])";
   let sobre = null;
   document.addEventListener("pointerover", (e) => {
     if (e.pointerType !== "mouse") return;
-    const alvo = e.target.closest(PAPEL) || e.target.closest(TECLA);
+    const t = e.target;
+    let alvo = t.closest(TECLA) || t.closest(PAPEL);
+    if (!alvo && t !== document.body && getComputedStyle(t).cursor === "pointer") alvo = t;
     if (!alvo || alvo === sobre) return;
     sobre = alvo;
-    if (alvo.matches(PAPEL)) tocar("papel", .32, .12, 90); else tocar("tecla", .22, .15, 45);
+    if (alvo.matches(PAPEL) && !alvo.matches(TECLA)) tocar("papel", .2, .14, 110);
+    else tocar("tecla", .14, .18, 55);
   }, { passive: true });
   document.addEventListener("pointerout", (e) => { if (sobre && !sobre.contains(e.relatedTarget)) sobre = null; }, { passive: true });
   document.addEventListener("click", (e) => {
     const t = e.target;
     if (t.closest(".som-btn")) return;
-    if (t.closest(".polaroid")) return tocar("camera", .5, .03, 0);
-    if (t.closest(".lupa")) return tocar("papel", .4, .1, 0);
-    if (t.closest(".yt")) return tocar("fita", .5, .03, 0);
-    if (t.closest("summary")) return tocar("gaveta", .45, .06, 0);
-    if (t.closest(".ao-topo")) return tocar("vulto", .45, .08, 0);
+    if (t.closest(".polaroid")) return tocar("camera", .42, .04, 0);
+    if (t.closest(".lupa")) return tocar("papel", .3, .1, 0);
+    if (t.closest(".yt")) return tocar("fita", .42, .04, 0);
+    if (t.closest(".cred-ep > summary, details > summary")) return tocar("gaveta", .36, .07, 0);
+    if (t.closest(".ao-topo")) return tocar("vulto", .36, .1, 0);
+    if (t.closest(".menu-btn")) return tocar("papel", .32, .1, 0);
     const a = t.closest("a[href]");
-    if (a && a.hash && mesmaPagina(a)) return tocar("vulto", .4, .1, 0);
-    if (t.closest(".btn, .chip, .curtir, .compartilhar, button, .ficha-assistir a")) return tocar("carimbo", .45, .06, 0);
-    if (a) tocar("tecla", .35, .1, 0);
+    if (a && a.hash && mesmaPagina(a)) return tocar("vulto", .32, .12, 0);
+    if (a && navegavel(a)) return; // a troca de página toca a folha virando
+    if (t.closest(".btn, .chip, .curtir, [data-curtir], [data-compartilhar], button, input[type=submit]")) return tocar("carimbo", .36, .08, 0);
+    if (a) tocar("carimbo", .3, .08, 0);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.target.matches && e.target.matches("textarea, input[type=text], input[type=search], input:not([type])") && e.key.length === 1)
+      tocar("tecla", .12, .2, 35);
+    if (e.key === "Enter" && e.target.matches && e.target.matches("textarea")) tocar("sino", .2, .02, 0);
   });
 
-  /* a máquina de escrever da abertura soa (se o leitor já clicou em algo) */
+  /* a máquina de escrever da abertura soa; o sino no fim de cada linha */
   new MutationObserver((ms) => ms.forEach((m) => {
     const el = m.target.nodeType === 3 ? m.target.parentElement : m.target;
-    if (!el || !el.closest || !el.closest(".tw")) return;
-    if (el.closest(".tw").classList.contains("digitando")) tocar("tecla", .16, .2, 30);
-  })).observe(document.body, { subtree: true, characterData: true, childList: true });
+    const tw = el && el.closest && el.closest(".tw");
+    if (!tw) return;
+    if (tw.classList.contains("digitando")) tocar("tecla", .1, .22, 30);
+    else if (m.type === "attributes" && !tw._sino && tw.textContent.trim()) { tw._sino = 1; tocar("sino", .14, .02, 400); }
+  })).observe(document.body, { subtree: true, characterData: true, childList: true, attributes: true, attributeFilter: ["class"] });
 
-  const mesmaPagina = (a) => a.origin === location.origin &&
-    a.pathname.replace(/index\.html$/, "") === location.pathname.replace(/index\.html$/, "");
-  /* ---------- rolagem suave com ease in/out para links da mesma página e "voltar ao topo" ---------- */
+  /* carimbo quando o carimbo grande aparece; papel quando as fichas entram na tela */
+  let paginaObs = null;
+  const ligarPagina = () => {
+    if (paginaObs) paginaObs.disconnect();
+    paginaObs = new IntersectionObserver((es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      paginaObs.unobserve(e.target);
+      if (e.target.matches(".carimbo-grande, .carimbo-ok")) setTimeout(() => tocar("carimbo", .32, .05, 300), 350);
+      else tocar("papel", .16, .15, 260);
+    }), { threshold: .5 });
+    document.querySelectorAll(".carimbo-grande, .carimbo-ok, .ficha, .nota-blog").forEach((el) => paginaObs.observe(el));
+  };
+  ligarPagina();
+
+  /* ---------- rolagem suave com ease in/out (links da mesma página e "voltar ao topo") ---------- */
+  const semIndex = (p) => p.replace(/index\.html$/, "");
+  function mesmaPagina(a) { return a.origin === location.origin && semIndex(a.pathname) === semIndex(location.pathname); }
   const easeInOut = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
   let rolando = 0;
   const rolarPara = (y) => {
@@ -391,16 +517,17 @@
     };
     requestAnimationFrame(passo);
   };
-  ["wheel", "touchstart", "keydown"].forEach((ev) => addEventListener(ev, () => { rolando++; }, { passive: true }));
+  ["wheel", "touchstart"].forEach((ev) => addEventListener(ev, () => { rolando++; }, { passive: true }));
+  addEventListener("keydown", (e) => { if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) rolando++; }, { passive: true });
+  const yDe = (alvo) => alvo.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(alvo).scrollMarginTop) || 70);
   document.addEventListener("click", (e) => {
     const a = e.target.closest("a[href]");
     if (!a || !a.hash || !mesmaPagina(a) || e.ctrlKey || e.metaKey) return;
     const alvo = document.getElementById(decodeURIComponent(a.hash.slice(1)));
     if (!alvo || alvo.tagName === "DETAILS") return;
     e.preventDefault();
-    const margem = parseFloat(getComputedStyle(alvo).scrollMarginTop) || 70;
-    rolarPara(alvo.getBoundingClientRect().top + scrollY - margem);
-    history.pushState(null, "", a.hash);
+    rolarPara(yDe(alvo));
+    history.pushState(history.state, "", a.hash);
   });
   const topo = document.createElement("button");
   topo.className = "ao-topo"; topo.type = "button"; topo.setAttribute("aria-label", "Voltar ao topo");
@@ -408,8 +535,74 @@
   topo.addEventListener("click", () => rolarPara(0));
   document.body.appendChild(topo);
   let visto = false;
-  addEventListener("scroll", () => {
-    const v = scrollY > innerHeight * 1.2;
-    if (v !== visto) { visto = v; topo.classList.toggle("ver", v); }
-  }, { passive: true });
+  const verTopo = () => { const v = scrollY > innerHeight * 1.2; if (v !== visto) { visto = v; topo.classList.toggle("ver", v); } };
+  addEventListener("scroll", verTopo, { passive: true });
+
+  /* ---------- trocar de página sem recarregar (a trilha continua) ---------- */
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  function navegavel(a) {
+    if (!a || a.origin !== location.origin || (a.target && a.target !== "_self") || a.hasAttribute("download")) return false;
+    if (!/(\/|\.html)$/.test(a.pathname) || /\/404\.html$/.test(a.pathname)) return false;
+    return !mesmaPagina(a);
+  }
+  const chave = (u) => { const x = new URL(u, location.href); return semIndex(x.pathname); };
+  let pagina = chave(location.href), navId = 0;
+  const guardarRolagem = () => history.replaceState({ ...(history.state || {}), y: scrollY }, "");
+  const ir = async (url, empurrar, y) => {
+    const id = ++navId;
+    tocar("folha", .34, .06, 0);
+    document.body.classList.add("saindo");
+    let html;
+    try {
+      const [r] = await Promise.all([fetch(url, { credentials: "same-origin" }), new Promise((ok) => setTimeout(ok, calmo ? 0 : 220))]);
+      if (!r.ok || !(r.headers.get("content-type") || "").includes("html")) throw r.status;
+      html = await r.text();
+    } catch (_) { location.href = url; return; }
+    if (id !== navId) return;
+    const novo = new DOMParser().parseFromString(html, "text/html");
+    if (!novo.body || !novo.querySelector(".topo")) { location.href = url; return; }
+    if (empurrar) { guardarRolagem(); history.pushState({ y: 0 }, "", url); }
+    pagina = chave(location.href);
+    document.title = novo.title;
+    ["meta[name=description]", "link[rel=canonical]", "meta[property='og:title']", "meta[property='og:url']", "meta[property='og:description']"].forEach((s) => {
+      const velho = document.head.querySelector(s), n = novo.head.querySelector(s);
+      if (velho && n) velho.replaceWith(document.importNode(n, true));
+    });
+    // conversa (comentários) da página nova: módulo próprio
+    const mod = novo.querySelector('script[type=module][src*="conversa"]');
+    const cfg = novo.getElementById("fb-config");
+    novo.body.querySelectorAll("script:not([type='application/json'])").forEach((s) => s.remove());
+    window.R89Controle.abort();
+    document.body.className = novo.body.className;
+    document.body.replaceChildren(...[...novo.body.childNodes].map((n) => document.adoptNode(n)));
+    document.body.append(topo);
+    if (cfg && !document.getElementById("fb-config")) document.body.append(document.importNode(cfg, true));
+    window.R89Controle = new AbortController();
+    window.R89Montar(window.R89Controle.signal);
+    pintar(); ligarPagina(); sobre = null;
+    if (window.R89Conversa) window.R89Conversa();
+    else if (mod) { const s = document.createElement("script"); s.type = "module"; s.src = new URL(mod.getAttribute("src"), location.href).href; document.body.append(s); }
+    const alvo = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    scrollTo(0, y != null ? y : alvo && alvo.tagName !== "DETAILS" ? yDe(alvo) : alvo ? scrollY : 0);
+    verTopo();
+    document.body.classList.add("entrando");
+    setTimeout(() => document.body.classList.remove("entrando"), 600);
+    const foco = document.querySelector("main h1, main");
+    if (foco) { foco.setAttribute("tabindex", "-1"); foco.focus({ preventScroll: true }); }
+  };
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const a = e.target.closest("a[href]");
+    if (!navegavel(a)) return;
+    e.preventDefault();
+    document.body.classList.remove("menu-aberto");
+    ir(a.href, true);
+  });
+  addEventListener("popstate", (e) => {
+    if (chave(location.href) !== pagina) ir(location.href, false, e.state && e.state.y);
+    else {
+      const alvo = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      rolarPara(alvo ? yDe(alvo) : (e.state && e.state.y) || 0);
+    }
+  });
 })();

@@ -1,13 +1,45 @@
 {
-  "tecla": "Biblioteca/Sound Effects/interface/tecla_maquina_unica_fs380136.wav",
-  "papel": "Biblioteca/Sound Effects/papel_escrita/papel_deslizando_fs648387.wav",
-  "carimbo": "Biblioteca/Sound Effects/interface/carimbo_data_fs362624.wav",
-  "camera": "Biblioteca/Sound Effects/mecanico_eletrico/camera_avanco_filme_fs693868.wav",
-  "interruptor": "Biblioteca/Sound Effects/objetos/interruptor_fs440498.wav",
-  "gaveta": "Biblioteca/Sound Effects/papel_escrita/fichario_arquivo_fs643502.wav",
-  "sino": "Biblioteca/Sound Effects/papel_escrita/maquina_escrever_sino_fs318686.wav",
-  "fita": "Biblioteca/Sound Effects/mecanico_eletrico/cassete_botoes_fs510085.wav",
-  "vulto": "Biblioteca/Sound Effects/transicao/whoosh_tecido_fs494789.wav",
-  "trilha": "Biblioteca/Musicas/noir_jazz/jazz_sombrio_fs835754.wav",
-  "garoa": "Biblioteca/Sound Effects/clima/garoa_janela_fs869851.wav"
+  "tecla": [
+    "Biblioteca/Sound Effects/papel_escrita/maquina_escrever_fs455044.wav",
+    "Biblioteca/Sound Effects/interface/tecla_maquina_unica_fs380136.wav"
+  ],
+  "papel": [
+    "Biblioteca/Sound Effects/papel_escrita/papel_deslizando_fs648387.wav",
+    "Biblioteca/Sound Effects/papel_escrita/folheando_livro_fs429403.wav",
+    "Biblioteca/Sound Effects/papel_escrita/pagina_virando_fs809953.wav"
+  ],
+  "carimbo": [
+    "Biblioteca/Sound Effects/interface/carimbo_data_fs362624.wav",
+    "Biblioteca/Sound Effects/papel_escrita/carimbo_fs470710.wav",
+    "Biblioteca/Sound Effects/interface/clique_mecanico_fs751083.wav",
+    "Biblioteca/Sound Effects/interface/alavanca_interruptor_fs404049.wav"
+  ],
+  "folha": [
+    "Biblioteca/Sound Effects/papel_escrita/pagina_virando_fs809953.wav",
+    "Biblioteca/Sound Effects/papel_escrita/maquina_escrever_folha_fs852746.wav"
+  ],
+  "camera": [
+    "Biblioteca/Sound Effects/mecanico_eletrico/camera_avanco_filme_fs693868.wav"
+  ],
+  "interruptor": [
+    "Biblioteca/Sound Effects/objetos/interruptor_fs440498.wav"
+  ],
+  "gaveta": [
+    "Biblioteca/Sound Effects/papel_escrita/fichario_arquivo_fs643502.wav"
+  ],
+  "sino": [
+    "Biblioteca/Sound Effects/papel_escrita/maquina_escrever_sino_fs318686.wav"
+  ],
+  "fita": [
+    "Biblioteca/Sound Effects/mecanico_eletrico/cassete_botoes_fs510085.wav"
+  ],
+  "vulto": [
+    "Biblioteca/Sound Effects/transicao/whoosh_tecido_fs494789.wav"
+  ],
+  "trilha": [
+    "Biblioteca/Musicas/noir_jazz/jazz_sombrio_fs835754.wav"
+  ],
+  "garoa": [
+    "Biblioteca/Sound Effects/clima/garoa_janela_fs869851.wav"
+  ]
 }

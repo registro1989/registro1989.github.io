@@ -10,31 +10,44 @@ import {
   deleteDoc, setDoc, getCountFromServer, getDoc,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-const sec = document.querySelector(".conversa[data-post]");
-const cfg = JSON.parse(document.getElementById("fb-config")?.textContent || "{}");
-if (sec && cfg.apiKey) iniciar();
+// O site troca de página sem recarregar (a trilha continua): site.js chama window.R89Conversa() a cada página nova.
+// O Firebase é iniciado uma vez só; as escutas da página anterior são desligadas antes.
+let app = null, auth = null, db = null, fim = () => {};
+window.R89Conversa = montar;
+montar();
 
-function iniciar() {
+function montar() {
+  fim(); fim = () => {};
+  const sec = document.querySelector(".conversa[data-post]");
+  const cfg = JSON.parse(document.getElementById("fb-config")?.textContent || "{}");
+  if (sec && cfg.apiKey) iniciar(sec, cfg);
+}
+
+function iniciar(sec, cfg) {
+  const subs = [];
+  fim = () => subs.forEach((u) => u());
   const slug = sec.dataset.post;
   const $ = (s) => sec.querySelector(s);
   const estado = $("[data-estado]"), lista = $("[data-lista]"), form = $("[data-form]"), entrar = $("[data-entrar]");
   const curtir = $("[data-curtir]"), nCurtidas = $("[data-curtidas]"), erro = $("[data-erro]");
   const txt = form.querySelector("textarea"), cont = $("[data-cont]"), quem = $("[data-quem]");
 
-  const app = initializeApp({ apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId, appId: cfg.appId });
-  if (cfg.recaptcha) initializeAppCheck(app, { provider: new ReCaptchaV3Provider(cfg.recaptcha), isTokenAutoRefreshEnabled: true });
-  const auth = getAuth(app);
-  auth.languageCode = "pt";
-  const db = getFirestore(app);
+  if (!app) {
+    app = initializeApp({ apiKey: cfg.apiKey, authDomain: cfg.authDomain, projectId: cfg.projectId, appId: cfg.appId });
+    if (cfg.recaptcha) initializeAppCheck(app, { provider: new ReCaptchaV3Provider(cfg.recaptcha), isTokenAutoRefreshEnabled: true });
+    auth = getAuth(app);
+    auth.languageCode = "pt";
+    db = getFirestore(app);
+  }
   const base = doc(db, "posts", slug);
   let eu = null;
 
   // ---- comentários ao vivo (os 200 mais recentes)
   const qc = query(collection(base, "comentarios"), orderBy("criado", "desc"), limit(200));
-  onSnapshot(qc, (snap) => {
+  subs.push(onSnapshot(qc, (snap) => {
     lista.replaceChildren(...snap.docs.reverse().map(desenhar));
     estado.textContent = snap.empty ? "Ninguém anotou nada ainda. Seja o primeiro." : "";
-  }, () => { estado.textContent = "Não deu para carregar a conversa agora."; });
+  }, () => { estado.textContent = "Não deu para carregar a conversa agora."; }));
 
   function desenhar(d) {
     const c = d.data();
@@ -88,7 +101,7 @@ function iniciar() {
   });
   $("[data-login]").addEventListener("click", entrarGoogle);
   $("[data-sair]").addEventListener("click", () => signOut(auth));
-  onAuthStateChanged(auth, async (u) => {
+  subs.push(onAuthStateChanged(auth, async (u) => {
     eu = u;
     entrar.hidden = !!u;
     form.hidden = !u;
@@ -101,7 +114,7 @@ function iniciar() {
       const c = await getDoc(doc(base, "curtidas", u.uid)).catch(() => null);
       curtir.setAttribute("aria-pressed", String(!!c?.exists()));
     } else curtir.setAttribute("aria-pressed", "false");
-  });
+  }));
 
   // ---- escrever (comentário + carimbo de tempo da conta no mesmo lote: as regras exigem 30 s entre um e outro)
   txt.addEventListener("input", () => { cont.textContent = `${txt.value.length}/800`; });
