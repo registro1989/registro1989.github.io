@@ -455,3 +455,40 @@ section.papel::after { bottom: -1px; transform: scaleY(-1); }
   .polaroid { width: calc(50% - .5rem); padding: 6px 6px 0; }
   .polaroid figcaption { font-size: .95rem; }
 }
+
+/* ---------- som: botões de trilha e efeitos no topo ---------- */
+html.js { scroll-behavior: auto; } /* a rolagem suave é feita no JS, com ease in/out */
+.sons { display: flex; gap: .45rem; margin-left: clamp(.6rem, 2vw, 1.6rem); }
+.som-btn { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; cursor: pointer;
+  border-radius: 50%; border: 1px solid rgba(232,220,192,.28); background: rgba(23,19,14,.7); color: rgba(232,220,192,.55);
+  transition: color .25s, border-color .25s, box-shadow .3s, transform .2s var(--ease); }
+.som-btn svg { width: 16px; height: 16px; fill: currentColor; }
+.som-btn::after { /* risco de "mudo" */
+  content: ""; position: absolute; left: 7px; right: 7px; top: 50%; height: 2px; background: var(--sangue-2);
+  transform: rotate(-40deg); transition: transform .3s var(--ease), opacity .25s; }
+.som-btn[aria-pressed="true"] { color: var(--sodio-2); border-color: var(--sodio); box-shadow: 0 0 18px -4px rgba(240,168,58,.7); }
+.som-btn[aria-pressed="true"]::after { opacity: 0; transform: rotate(-40deg) scaleX(0); }
+.som-btn:hover { transform: translateY(-2px); border-color: var(--sodio); color: var(--sodio-2); }
+.som-btn:active { transform: scale(.92); }
+.som-btn[data-som="musica"][aria-pressed="true"] svg { animation: nota 1.8s ease-in-out infinite; }
+@keyframes nota { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-2px) rotate(-8deg); } }
+.som-aviso { position: fixed; right: 16px; top: 64px; z-index: 120; max-width: 260px; padding: .7rem .9rem; font: .85rem/1.4 var(--f-maquina);
+  color: var(--tinta); background: #fff8c9; box-shadow: 0 12px 24px -10px rgba(0,0,0,.7); transform: rotate(1.5deg);
+  opacity: 0; pointer-events: none; transition: opacity .4s, transform .4s var(--ease); }
+.som-aviso.ver { opacity: 1; transform: rotate(-1deg) translateY(4px); }
+@media (max-width: 760px) {
+  .topo { gap: .5rem; }
+  .marca { margin-right: auto; }
+  .sons { order: 2; margin-left: 0; }
+  .menu-btn { order: 3; }
+}
+
+/* ---------- voltar ao topo ---------- */
+.ao-topo { position: fixed; right: 18px; bottom: 18px; z-index: 85; width: 52px; height: 52px; border-radius: 50%; cursor: pointer;
+  border: 2px solid var(--sangue); background: rgba(232,220,192,.92); color: var(--sangue); font: .7rem/1 var(--f-maquina);
+  letter-spacing: .08em; text-transform: uppercase; display: grid; place-items: center; transform: rotate(-8deg) scale(.6);
+  opacity: 0; pointer-events: none; transition: opacity .35s, transform .45s var(--ease), box-shadow .3s; }
+.ao-topo.ver { opacity: 1; pointer-events: auto; transform: rotate(-8deg) scale(1); }
+.ao-topo:hover { transform: rotate(0) scale(1.08); box-shadow: 0 0 24px -4px rgba(194,58,38,.6); }
+.ao-topo span { display: block; text-align: center; }
+.ao-topo b { display: block; font-size: 1.1rem; line-height: .9; }

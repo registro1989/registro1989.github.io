@@ -247,3 +247,169 @@
     } catch (_) { /* cancelado */ }
   }));
 })();
+
+/* ---------- SOM: trilha + efeitos (Web Audio). Só toca depois de um clique/tecla (regra dos navegadores).
+   Preferências no localStorage: efeitos ligados por padrão, trilha desligada até o leitor ligar. ---------- */
+(() => {
+  "use strict";
+  const BASE = new URL("../sons/", document.currentScript ? document.currentScript.src : location.href);
+  const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const guardado = (k, p) => { try { const v = localStorage.getItem("r89-" + k); return v === null ? p : v === "1"; } catch (_) { return p; } };
+  const guardar = (k, v) => { try { localStorage.setItem("r89-" + k, v ? "1" : "0"); } catch (_) { /* privado */ } };
+  let sfx = guardado("sfx", true), musica = guardado("musica", false);
+  let ctx = null, mestre = null;
+  const buf = {}, ultimo = {};
+  const EFEITOS = ["tecla", "papel", "carimbo", "camera", "interruptor", "gaveta", "sino", "fita", "vulto"];
+
+  const iniciar = () => {
+    if (ctx) { if (ctx.state === "suspended") ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    mestre = ctx.createGain(); mestre.gain.value = 0.9; mestre.connect(ctx.destination);
+    EFEITOS.forEach((n) => fetch(new URL(n + ".mp3", BASE)).then((r) => r.arrayBuffer())
+      .then((a) => ctx.decodeAudioData(a)).then((b) => { buf[n] = b; }).catch(() => {}));
+  };
+  const tocar = (nome, vol = 0.4, variar = 0.08, intervalo = 70) => {
+    if (!sfx || !ctx || ctx.state !== "running" || !buf[nome]) return;
+    const agora = performance.now();
+    if (agora - (ultimo[nome] || 0) < intervalo) return;
+    ultimo[nome] = agora;
+    const s = ctx.createBufferSource(), g = ctx.createGain();
+    s.buffer = buf[nome];
+    s.playbackRate.value = 1 + (Math.random() * 2 - 1) * variar;
+    g.gain.value = vol;
+    s.connect(g).connect(mestre);
+    s.start();
+  };
+  window.R89Som = { tocar };
+
+  /* trilha: jazz noir + garoa na janela, em laço, entrando e saindo devagar */
+  const camadas = [["trilha", 0.32], ["garoa", 0.22]].map(([n, v]) => {
+    const a = new Audio(); a.loop = true; a.preload = "none"; a.src = new URL(n + ".mp3", BASE).href; a.volume = 0;
+    return { a, alvo: v };
+  });
+  let fadeId = 0;
+  const fade = (ligar, ms = 2200) => {
+    const id = ++fadeId, t0 = performance.now(), de = camadas.map((c) => c.a.volume);
+    if (ligar) camadas.forEach((c) => c.a.play().catch(() => {}));
+    const passo = (t) => {
+      if (id !== fadeId) return;
+      const k = Math.min(1, (t - t0) / ms), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      camadas.forEach((c, i) => { c.a.volume = Math.max(0, Math.min(1, de[i] + ((ligar ? c.alvo : 0) - de[i]) * e)); });
+      if (k < 1) requestAnimationFrame(passo); else if (!ligar) camadas.forEach((c) => c.a.pause());
+    };
+    requestAnimationFrame(passo);
+  };
+
+  /* botões do topo */
+  const botoes = [...document.querySelectorAll(".som-btn")];
+  const pintar = () => botoes.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.som === "sfx" ? sfx : musica)));
+  pintar();
+  botoes.forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    iniciar();
+    if (b.dataset.som === "sfx") { sfx = !sfx; guardar("sfx", sfx); if (sfx) setTimeout(() => tocar("interruptor", .5, 0, 0), 30); }
+    else { musica = !musica; guardar("musica", musica); fade(musica); tocar("interruptor", .5, 0, 0); }
+    pintar();
+  }));
+
+  /* primeiro gesto do leitor: liga o áudio (e a trilha, se ele deixou ligada da outra vez) */
+  let acordou = false;
+  const acordar = () => {
+    if (acordou) return; acordou = true;
+    iniciar();
+    if (musica) fade(true, 3500);
+  };
+  addEventListener("pointerdown", acordar, { capture: true, passive: true });
+  addEventListener("keydown", acordar, { capture: true });
+  document.addEventListener("visibilitychange", () => {
+    if (!musica || !acordou) return;
+    if (document.hidden) camadas.forEach((c) => c.a.pause()); else camadas.forEach((c) => c.a.play().catch(() => {}));
+  });
+
+  /* convite discreto para ligar o som (uma vez por visita, só no início) */
+  if (!musica && document.getElementById("lanterna") && !sessionStorage.getItem("r89-convite")) {
+    setTimeout(() => {
+      const n = document.createElement("div");
+      n.className = "som-aviso"; n.setAttribute("role", "status");
+      n.textContent = "♪ Melhor com som. Ligue a trilha no botão aqui em cima.";
+      document.body.appendChild(n);
+      requestAnimationFrame(() => n.classList.add("ver"));
+      setTimeout(() => { n.classList.remove("ver"); setTimeout(() => n.remove(), 600); }, 6500);
+      try { sessionStorage.setItem("r89-convite", "1"); } catch (_) { /* */ }
+    }, 4500);
+  }
+
+  /* efeitos ligados às interações (delegação: vale para o que for criado depois) */
+  const PAPEL = ".polaroid, .ficha-corpo, .nota-blog, .post-card a, .rede, .cartao, .fatos li";
+  const TECLA = "a, button, .chip, summary, input, textarea";
+  let sobre = null;
+  document.addEventListener("pointerover", (e) => {
+    if (e.pointerType !== "mouse") return;
+    const alvo = e.target.closest(PAPEL) || e.target.closest(TECLA);
+    if (!alvo || alvo === sobre) return;
+    sobre = alvo;
+    if (alvo.matches(PAPEL)) tocar("papel", .32, .12, 90); else tocar("tecla", .22, .15, 45);
+  }, { passive: true });
+  document.addEventListener("pointerout", (e) => { if (sobre && !sobre.contains(e.relatedTarget)) sobre = null; }, { passive: true });
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t.closest(".som-btn")) return;
+    if (t.closest(".polaroid")) return tocar("camera", .5, .03, 0);
+    if (t.closest(".lupa")) return tocar("papel", .4, .1, 0);
+    if (t.closest(".yt")) return tocar("fita", .5, .03, 0);
+    if (t.closest("summary")) return tocar("gaveta", .45, .06, 0);
+    if (t.closest(".ao-topo")) return tocar("vulto", .45, .08, 0);
+    const a = t.closest("a[href]");
+    if (a && a.hash && mesmaPagina(a)) return tocar("vulto", .4, .1, 0);
+    if (t.closest(".btn, .chip, .curtir, .compartilhar, button, .ficha-assistir a")) return tocar("carimbo", .45, .06, 0);
+    if (a) tocar("tecla", .35, .1, 0);
+  });
+
+  /* a máquina de escrever da abertura soa (se o leitor já clicou em algo) */
+  new MutationObserver((ms) => ms.forEach((m) => {
+    const el = m.target.nodeType === 3 ? m.target.parentElement : m.target;
+    if (!el || !el.closest || !el.closest(".tw")) return;
+    if (el.closest(".tw").classList.contains("digitando")) tocar("tecla", .16, .2, 30);
+  })).observe(document.body, { subtree: true, characterData: true, childList: true });
+
+  const mesmaPagina = (a) => a.origin === location.origin &&
+    a.pathname.replace(/index\.html$/, "") === location.pathname.replace(/index\.html$/, "");
+  /* ---------- rolagem suave com ease in/out para links da mesma página e "voltar ao topo" ---------- */
+  const easeInOut = (k) => (k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+  let rolando = 0;
+  const rolarPara = (y) => {
+    const ini = scrollY, dist = y - ini;
+    if (calmo || Math.abs(dist) < 4) { scrollTo(0, y); return; }
+    const dur = Math.min(1500, Math.max(650, Math.abs(dist) * .45)), t0 = performance.now(), id = ++rolando;
+    const passo = (t) => {
+      if (id !== rolando) return;
+      const k = Math.min(1, (t - t0) / dur);
+      scrollTo(0, ini + dist * easeInOut(k));
+      if (k < 1) requestAnimationFrame(passo);
+    };
+    requestAnimationFrame(passo);
+  };
+  ["wheel", "touchstart", "keydown"].forEach((ev) => addEventListener(ev, () => { rolando++; }, { passive: true }));
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (!a || !a.hash || !mesmaPagina(a) || e.ctrlKey || e.metaKey) return;
+    const alvo = document.getElementById(decodeURIComponent(a.hash.slice(1)));
+    if (!alvo || alvo.tagName === "DETAILS") return;
+    e.preventDefault();
+    const margem = parseFloat(getComputedStyle(alvo).scrollMarginTop) || 70;
+    rolarPara(alvo.getBoundingClientRect().top + scrollY - margem);
+    history.pushState(null, "", a.hash);
+  });
+  const topo = document.createElement("button");
+  topo.className = "ao-topo"; topo.type = "button"; topo.setAttribute("aria-label", "Voltar ao topo");
+  topo.innerHTML = '<span><b>▲</b>topo</span>';
+  topo.addEventListener("click", () => rolarPara(0));
+  document.body.appendChild(topo);
+  let visto = false;
+  addEventListener("scroll", () => {
+    const v = scrollY > innerHeight * 1.2;
+    if (v !== visto) { visto = v; topo.classList.toggle("ver", v); }
+  }, { passive: true });
+})();
