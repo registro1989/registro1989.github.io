@@ -610,3 +610,10 @@ a.bol-item:hover { transform: rotate(0) translateY(-4px); }
   .post .post-pola.topo { width: 128px; margin: -2.4rem 1rem .6rem -.3rem; }
 }
 @media (prefers-reduced-motion: reduce) { .post-pola { transition: none; } }
+
+/* Apoie a série (11/12/2026) */
+.apoie { position: relative; text-align: center; }
+.apoie p { max-width: 62ch; margin-left: auto; margin-right: auto; }
+.apoie .btn { display: inline-flex; align-items: center; gap: .55rem; font-size: 1.05rem; }
+.apoie .btn svg { width: 1.15em; height: 1.15em; fill: var(--sangue); }
+.apoie-nota { font-size: .85rem; opacity: .75; }
