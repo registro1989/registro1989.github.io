@@ -590,3 +590,23 @@ a.bol-item:hover { transform: rotate(0) translateY(-4px); }
 .post-foto img { display: block; width: 100%; height: auto; filter: sepia(.25) contrast(1.05); }
 .post-foto figcaption { padding: .5rem .3rem .7rem; font: 1.05rem var(--f-mao); color: var(--tinta-2); text-align: center; }
 @media (max-width: 560px) { .ep-card { grid-template-columns: 90px 1fr; } .ep-card-foto img { width: 90px; height: 120px; } }
+
+/* capa 1:1 do blog: polaroid torta presa em cima do cartão, à esquerda; o texto começa depois da foto (10/12/2026) */
+.posts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 2.8rem 1.8rem; padding-top: 1.4rem; }
+.post-card.com-capa a { display: flex; gap: 1.3rem; align-items: flex-start; padding: 1.5rem 1.5rem 1.5rem 1.1rem; overflow: visible; }
+.post-pola { position: relative; flex: 0 0 auto; width: 150px; margin: -2.6rem 0 0; padding: 8px 8px 26px; background: #f4f1ea;
+  box-shadow: 0 2px 3px rgba(0,0,0,.35), 0 14px 24px -10px rgba(0,0,0,.65); transform: rotate(var(--giro, -4deg));
+  transition: transform .35s var(--ease); }
+.post-pola img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; filter: sepia(.25) contrast(1.05) saturate(.85); }
+.post-pola .fita { position: absolute; top: -11px; left: 50%; width: 66px; height: 22px; margin-left: -33px; z-index: 1;
+  background: rgba(232,222,186,.78); transform: rotate(-4deg); box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+.post-card a:hover .post-pola { transform: rotate(0) scale(1.04); }
+.post-txt { flex: 1; min-width: 0; }
+.post .post-pola.topo { float: left; width: 175px; margin: -3rem 1.6rem .9rem -.6rem; }
+.post .post-corpo { clear: both; }
+@media (max-width: 560px) {
+  .post-card.com-capa a { flex-direction: column; gap: .7rem; }
+  .post-pola { width: 132px; margin-top: -2.2rem; }
+  .post .post-pola.topo { width: 128px; margin: -2.4rem 1rem .6rem -.3rem; }
+}
+@media (prefers-reduced-motion: reduce) { .post-pola { transition: none; } }
