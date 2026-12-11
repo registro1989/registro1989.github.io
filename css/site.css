@@ -569,3 +569,24 @@ a.bol-item:hover { transform: rotate(0) translateY(-4px); }
 @media (prefers-reduced-motion: reduce) { .novo { animation: none; } .bol-item { transition: none; } }
 /* botão escuro dentro do papel: o link vermelho do papel não pode pintar o texto dele */
 .btn-tinta, .papel .btn-tinta, .papel a.btn-tinta:hover { color: var(--papel) !important; }
+
+/* blog: cartões de episódio e fotos dentro do post (para não ficar só texto) */
+.ep-card { display: grid; grid-template-columns: 120px 1fr; gap: 1rem; align-items: center; margin: 1.6rem 0; padding: .8rem;
+  background: #fff8c9; color: var(--tinta); box-shadow: 0 10px 20px -12px rgba(0,0,0,.6); transform: rotate(-.6deg); }
+.ep-card-foto img { display: block; width: 120px; height: 160px; object-fit: cover; border: 6px solid #f4efe4; border-bottom-width: 18px;
+  box-shadow: 0 6px 12px -6px rgba(0,0,0,.6); filter: sepia(.25); transform: rotate(-2deg); }
+.ep-card-txt { display: flex; flex-direction: column; gap: .35rem; }
+.ep-card-txt strong { font: 1.2rem/1.25 var(--f-maquina); font-weight: 400; }
+.ep-card-txt strong a { color: var(--tinta); }
+.ep-card-ass { display: flex; flex-wrap: wrap; gap: .4rem .7rem; align-items: center; font-size: .85rem; }
+.ep-card-ass a { display: inline-flex; gap: .3rem; align-items: center; color: var(--sangue); }
+.ep-card-ass svg { width: 16px; height: 16px; fill: currentColor; }
+.ep-card.mini { grid-template-columns: 80px 1fr; margin: .8rem 0; transform: none; }
+.ep-card.mini .ep-card-foto img { width: 80px; height: 107px; border-width: 4px 4px 12px; }
+.citados { margin-top: 2rem; padding-top: 1.2rem; border-top: 1px dashed rgba(31,26,20,.3); }
+.citados h2 { font-size: 1.1rem; letter-spacing: .12em; text-transform: uppercase; color: var(--sangue); }
+.post-foto { margin: 1.6rem auto; max-width: 420px; padding: 8px 8px 0; background: #f4efe4; box-shadow: 0 12px 24px -12px rgba(0,0,0,.6);
+  transform: rotate(.8deg); }
+.post-foto img { display: block; width: 100%; height: auto; filter: sepia(.25) contrast(1.05); }
+.post-foto figcaption { padding: .5rem .3rem .7rem; font: 1.05rem var(--f-mao); color: var(--tinta-2); text-align: center; }
+@media (max-width: 560px) { .ep-card { grid-template-columns: 90px 1fr; } .ep-card-foto img { width: 90px; height: 120px; } }

@@ -276,7 +276,7 @@ window.R89Montar(window.R89Controle.signal);
     gravar: (k, v) => { try { sessionStorage.setItem("r89-" + k, v); } catch (_) { /* */ } } };
   let primeiraVez = (() => { try { return localStorage.getItem("r89-musica") === null; } catch (_) { return false; } })();
   let sfx = guardado("sfx", true), musica = guardado("musica", true);
-  const VOL_SFX = 0.55, VOL_MUS = 0.24;
+  const VOL_SFX = 0.85, VOL_MUS = 0.15; // Fellipe, 10/12/2026: efeitos mais altos, música mais baixa
   let ctx = null, busSfx = null, busMus = null, indice = null;
   const buf = {}, ultimo = {}, ultimaVar = {};
 
