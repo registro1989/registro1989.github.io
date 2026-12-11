@@ -122,7 +122,7 @@ window.R89Montar = (sinal) => {
         }
       }
       if (!vivo()) return;
-      if (r <= 0) { cont.querySelector(".contagem-rot").textContent = "No ar. Comece pelo Diário nº 1."; return; }
+      if (r <= 0) { cont.querySelector(".contagem-rot").textContent = cont.dataset.fim || "No ar. Comece pelo Diário nº 1."; return; }
       setTimeout(tic, 1000);
     };
     tic();
@@ -281,21 +281,30 @@ window.R89Montar(window.R89Controle.signal);
   const buf = {}, ultimo = {}, ultimaVar = {};
 
   /* ---- carregar ---- */
-  const baixar = (arq) => fetch(new URL(arq, BASE)).then((r) => { if (!r.ok) throw r.status; return r.arrayBuffer(); })
+  // Opus/WebM é bem mais leve; MP3 fica de reserva para navegador que não toca Opus (ou se a decodificação falhar)
+  const EXT = (() => { try { return new Audio().canPlayType('audio/webm; codecs="opus"') ? "webm" : "mp3"; } catch (_) { return "mp3"; } })();
+  const decodificar = (arq) => fetch(new URL(arq, BASE)).then((r) => { if (!r.ok) throw r.status; return r.arrayBuffer(); })
     .then((a) => new Promise((ok, erro) => ctx.decodeAudioData(a, ok, erro)));
-  const iniciar = () => {
-    if (ctx) { if (ctx.state === "suspended") ctx.resume().catch(() => {}); return; }
+  const baixar = (nome) => decodificar(`${nome}.${EXT}`).catch((e) => { if (EXT === "mp3") throw e; return decodificar(`${nome}.mp3`); });
+  // prepara tudo antes do primeiro toque (o contexto nasce "suspenso"; o toque só solta o som): som na hora
+  const preparar = () => {
+    if (ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    ctx = new AC();
+    try { ctx = new AC({ latencyHint: "interactive" }); } catch (_) { ctx = new AC(); }
     busSfx = ctx.createGain(); busSfx.gain.value = sfx ? VOL_SFX : 0; busSfx.connect(ctx.destination);
     busMus = ctx.createGain(); busMus.gain.value = 0; busMus.connect(ctx.destination);
     ctx.onstatechange = () => { if (ctx.state === "running" && musica) trilha.ligar(); };
     fetch(new URL("indice.json", BASE)).then((r) => r.json()).then((ix) => {
       indice = ix;
-      Object.entries(ix).forEach(([nome, n]) => { for (let i = 1; i <= n; i++) baixar(`${nome}${i}.mp3`).then((b) => { buf[nome + i] = b; }).catch(() => {}); });
+      Object.entries(ix).forEach(([nome, n]) => { for (let i = 1; i <= n; i++) baixar(`${nome}${i}`).then((b) => { buf[nome + i] = b; }).catch(() => {}); });
     }).catch(() => {});
-    if (musica) trilha.carregar();
+    const economia = navigator.connection && navigator.connection.saveData;
+    if (musica && !economia) trilha.carregar();
+  };
+  const iniciar = () => {
+    preparar();
+    if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
   };
 
   /* ---- efeitos ---- */
@@ -332,7 +341,7 @@ window.R89Montar(window.R89Controle.signal);
       while (j > i && Math.abs(d[j]) < 1e-4) j--;
       return [i / b.sampleRate, (j + 1) / b.sampleRate];
     };
-    const carregar = () => pronta || (pronta = Promise.all(camadas.map(([n]) => baixar(n + ".mp3").then((b) => { buf[n] = b; lacos[n] = pontas(b); }))));
+    const carregar = () => pronta || (pronta = Promise.all(camadas.map(([n]) => baixar(n).then((b) => { buf[n] = b; lacos[n] = pontas(b); }))).catch((e) => { pronta = null; throw e; }));
     const posicao = (n) => {
       const [a, z] = lacos[n] || [0, 1];
       const base = tocando ? ofs[n] : parseFloat(sessao.ler("pos-" + n) || "0") || 0;
@@ -428,6 +437,11 @@ window.R89Montar(window.R89Controle.signal);
     if (musica) trilha.ligar();
   };
   ["pointerdown", "keydown", "touchend"].forEach((ev) => addEventListener(ev, acordar, { capture: true, passive: true }));
+  {
+    const cedo = () => preparar();
+    if (document.readyState === "complete") setTimeout(cedo, 600);
+    else addEventListener("load", () => (window.requestIdleCallback ? requestIdleCallback(cedo, { timeout: 2500 }) : setTimeout(cedo, 800)), { once: true });
+  }
   if (sessao.ler("tocando") === "1") iniciar();
   else if (musica && document.getElementById("lanterna") && !sessao.ler("convite")) {
     sessao.gravar("convite", "1");
@@ -548,15 +562,36 @@ window.R89Montar(window.R89Controle.signal);
   const chave = (u) => { const x = new URL(u, location.href); return semIndex(x.pathname); };
   let pagina = chave(location.href), navId = 0;
   const guardarRolagem = () => history.replaceState({ ...(history.state || {}), y: scrollY }, "");
+  // pré-carrega a página quando o dedo encosta / o mouse para em cima do link: no clique ela já chegou
+  const cachePag = new Map();
+  const buscar = (url) => {
+    const k = url.split("#")[0], c = cachePag.get(k);
+    if (c && performance.now() - c.t < 60000) return c.p;
+    const p = fetch(k, { credentials: "same-origin" }).then((r) => {
+      if (!r.ok || !(r.headers.get("content-type") || "").includes("html")) throw r.status;
+      return r.text();
+    });
+    p.catch(() => cachePag.delete(k));
+    cachePag.set(k, { p, t: performance.now() });
+    return p;
+  };
+  let preT = 0;
+  const pre = (e, espera) => {
+    const a = e.target.closest && e.target.closest("a[href]");
+    if (!navegavel(a) || chave(a.href) === pagina) return;
+    clearTimeout(preT);
+    preT = setTimeout(() => buscar(a.href).catch(() => {}), espera);
+  };
+  document.addEventListener("pointerover", (e) => { if (e.pointerType === "mouse") pre(e, 70); }, { passive: true });
+  document.addEventListener("touchstart", (e) => pre(e, 0), { passive: true });
+  document.addEventListener("pointerdown", (e) => pre(e, 0), { passive: true });
   const ir = async (url, empurrar, y) => {
     const id = ++navId;
     tocar("folha", .34, .06, 0);
     document.body.classList.add("saindo");
     let html;
     try {
-      const [r] = await Promise.all([fetch(url, { credentials: "same-origin" }), new Promise((ok) => setTimeout(ok, calmo ? 0 : 220))]);
-      if (!r.ok || !(r.headers.get("content-type") || "").includes("html")) throw r.status;
-      html = await r.text();
+      [html] = await Promise.all([buscar(url), new Promise((ok) => setTimeout(ok, calmo ? 0 : 140))]);
     } catch (_) { location.href = url; return; }
     if (id !== navId) return;
     const novo = new DOMParser().parseFromString(html, "text/html");
